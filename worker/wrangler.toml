@@ -1,3 +1,8 @@
 name = "linkedin-triage-proxy"
-compatibility_date = "2024-01-01"
 main = "index.ts"
+compatibility_date = "2024-09-23"
+
+[[kv_namespaces]]
+binding = "RATE_LIMIT_KV"
+id = "placeholder_replace_with_real_id"
+preview_id = "placeholder_replace_with_real_preview_id"

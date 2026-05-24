@@ -1,6 +1,7 @@
 import { getSession, setSession } from '../src/storage/session'
 import { getLocal, setLocal, addInvites, removeInvites, getBadgeCount } from '../src/storage/local'
 import { fetchAllInvitations } from '../src/voyager/endpoints/invitations'
+import { fetchMyProfile } from '../src/voyager/endpoints/me'
 import { scoreInvites } from '../src/ranking/phase1/scorer'
 import { runPhase2 } from '../src/ranking/phase2/reranker'
 import type { Invite } from '../src/storage/schema'
@@ -157,6 +158,24 @@ export default defineBackground(() => {
 
     if (message.type === 'LINKEDIN_CONNECTED') {
       browser.runtime.sendMessage({ type: 'LINKEDIN_CONNECTED' }).catch(() => {})
+    }
+
+    if (message.type === 'CHECK_LINKEDIN_AUTH') {
+      getSession().then((session) => {
+        sendResponse({ connected: !!session.liAt })
+      }).catch(() => {
+        sendResponse({ connected: false })
+      })
+      return true
+    }
+
+    if (message.type === 'FETCH_PROFILE') {
+      fetchMyProfile().then((profile) => {
+        sendResponse({ profile })
+      }).catch(() => {
+        sendResponse({ profile: null })
+      })
+      return true
     }
   })
 

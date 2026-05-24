@@ -80,10 +80,14 @@ export default function SidebarApp({ onClose }: SidebarAppProps) {
     try {
       await acceptInvite(invite)
     } catch {
-      // Revert on failure
-      setInvites((prev) => [...prev, invite])
-      await addInvites([invite])
-      showToast('Failed to accept invite. Please try again.')
+      // Revert optimistic remove
+      try {
+        setInvites((prev) => [invite, ...prev])
+        await addInvites([invite])
+      } catch {
+        // Revert failed — ignore, storage may be inconsistent
+      }
+      showToast('Action failed — try on LinkedIn directly')
     }
   }
 
@@ -94,10 +98,14 @@ export default function SidebarApp({ onClose }: SidebarAppProps) {
     try {
       await ignoreInvite(invite)
     } catch {
-      // Revert on failure
-      setInvites((prev) => [...prev, invite])
-      await addInvites([invite])
-      showToast('Failed to ignore invite. Please try again.')
+      // Revert optimistic remove
+      try {
+        setInvites((prev) => [invite, ...prev])
+        await addInvites([invite])
+      } catch {
+        // Revert failed — ignore, storage may be inconsistent
+      }
+      showToast('Action failed — try on LinkedIn directly')
     }
   }
 

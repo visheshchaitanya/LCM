@@ -7,11 +7,13 @@ export default defineContentScript({
   cssInjectionMode: 'ui',
   async main(ctx) {
     let ui: ShadowRootContentScriptUi<ReturnType<typeof createRoot>> | null = null
+    let shadowHostRef: HTMLElement | null = null
 
     browser.runtime.onMessage.addListener((message: unknown) => {
       if ((message as { type: string }).type === 'OPEN_SIDEBAR') {
-        if (ui) {
-          ui.mount()
+        if (ui && shadowHostRef) {
+          // Already mounted — just unhide
+          shadowHostRef.style.display = ''
         } else {
           createShadowRootUi(ctx, {
             name: 'linkedin-triage-sidebar',
@@ -19,6 +21,7 @@ export default defineContentScript({
             anchor: 'body',
             append: 'last',
             onMount(uiContainer: HTMLElement, _shadow: ShadowRoot, shadowHost: HTMLElement) {
+              shadowHostRef = shadowHost
               shadowHost.style.cssText = `
                 position: fixed;
                 top: 0;
@@ -31,7 +34,7 @@ export default defineContentScript({
               root.render(
                 createElement(SidebarApp, {
                   onClose: () => {
-                    shadowHost.style.display = 'none'
+                    if (shadowHostRef) shadowHostRef.style.display = 'none'
                   },
                 }),
               )

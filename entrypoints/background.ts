@@ -26,22 +26,25 @@ export default defineBackground(() => {
   // Token capture on tab load
   browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     if (changeInfo.status === 'complete' && tab.url?.includes('linkedin.com')) {
-      const hasTokens = await captureTokens()
-      if (hasTokens) {
-        await runSync()
+      try {
+        const hasTokens = await captureTokens()
+        if (hasTokens) {
+          await runSync()
+        }
+      } catch {
+        // Tab may be gone or tokens unavailable
       }
     }
   })
 
   // Token capture on tab focus
-  browser.tabs.onActivated.addListener(async ({ tabId }) => {
-    const tab = await browser.tabs.get(tabId)
-    if (tab.url?.includes('linkedin.com')) {
-      const hasTokens = await captureTokens()
-      if (hasTokens) {
-        await runSync()
+  browser.tabs.onActivated.addListener(({ tabId }) => {
+    browser.tabs.get(tabId).then(async (tab) => {
+      if (tab.url?.includes('linkedin.com')) {
+        const hasTokens = await captureTokens()
+        if (hasTokens) await runSync()
       }
-    }
+    }).catch(() => {})
   })
 
   // Open onboarding tab on first install
@@ -59,12 +62,11 @@ export default defineBackground(() => {
         if (tab?.id && tab.url?.includes('linkedin.com')) {
           await browser.tabs.sendMessage(tab.id, { type: 'OPEN_SIDEBAR' })
         }
-      })
-      return true // async response
+      }).catch(() => {})
     }
 
     if (message.type === 'LINKEDIN_CONNECTED') {
-      browser.runtime.sendMessage({ type: 'LINKEDIN_CONNECTED' })
+      browser.runtime.sendMessage({ type: 'LINKEDIN_CONNECTED' }).catch(() => {})
     }
   })
 

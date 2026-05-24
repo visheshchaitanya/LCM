@@ -26,7 +26,7 @@ export async function addInvites(newInvites: Invite[]): Promise<void> {
   const sorted = Array.from(byUrn.values()).sort((a, b) => b.phase1Score - a.phase1Score)
   const trimmed = sorted.slice(0, MAX_INVITES)
 
-  // Keep knownInviteUrns in sync — union of all urns ever seen
+  // Keep knownInviteUrns in sync — currently-pending invite URNs for delta detection
   const allUrns = Array.from(new Set([...knownUrns, ...newInvites.map((i) => i.inviteUrn)]))
 
   await browser.storage.local.set({ rankedInvites: trimmed, knownInviteUrns: allUrns })

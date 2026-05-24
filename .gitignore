@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# WXT build output
+.output/
+
+# WXT generated types (regenerated on install/build)
+.wxt/
+
+# OS
+.DS_Store
+
+# Editor
+.vscode/
+*.local

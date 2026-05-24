@@ -1,0 +1,2 @@
+// Persona weight configurations
+export {};

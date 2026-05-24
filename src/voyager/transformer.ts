@@ -1,17 +1,5 @@
 import type { Invite } from '../storage/schema'
-
-function extractPictureUrl(picture: unknown): string | null {
-  if (!picture || typeof picture !== 'object') return null
-  const vectorImage = (picture as Record<string, unknown>)['com.linkedin.common.VectorImage']
-  if (!vectorImage || typeof vectorImage !== 'object') return null
-  const { rootUrl, artifacts } = vectorImage as {
-    rootUrl?: string
-    artifacts?: Array<{ fileIdentifyingUrlPathSegment: string; width: number }>
-  }
-  if (!rootUrl || !artifacts || artifacts.length === 0) return null
-  const largest = artifacts.reduce((best, a) => (a.width > best.width ? a : best), artifacts[0])
-  return `${rootUrl}${largest.fileIdentifyingUrlPathSegment}`
-}
+import { extractPictureUrl } from './utils'
 
 function extractInviteId(entityUrn: string): string {
   // "urn:li:invitation:123456789" → "123456789"
@@ -45,12 +33,14 @@ export function transformInvite(raw: unknown): Invite {
     note: (invitation.message as string | undefined) ?? null,
     invitedAt: (invitation.sentTime as string) ?? '',
     profilePictureUrl: pictureUrl,
+    // Defaults below are overwritten by the Phase 1 scorer before storage
     phase1Score: 0,
     phase2Score: null,
     intentTag: 'Unknown',
     reasoning: null,
     isNew: true,
     seenByUser: false,
+    // rankedAt is set here; scorer will update it on rank
     rankedAt: new Date().toISOString(),
   }
 }

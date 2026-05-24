@@ -4,7 +4,12 @@ export async function buildVoyagerHeaders(): Promise<Record<string, string>> {
   const session = await getSession()
   const { liAt, jsessionId, csrfToken } = session
 
-  if (!liAt || !jsessionId || !csrfToken) {
+  if (!liAt || !jsessionId) {
+    console.warn('[voyager/auth] Session tokens missing — Voyager requests will fail')
+    return {}
+  }
+
+  if (!csrfToken) {
     return {}
   }
 

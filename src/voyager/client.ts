@@ -21,7 +21,8 @@ export async function voyagerGet(path: string): Promise<unknown> {
   })
 
   if (!response.ok) {
-    throw new VoyagerError(response.status, `Voyager GET ${path} failed: ${response.status}`)
+    const body = await response.text().catch(() => '(unreadable)')
+    throw new VoyagerError(response.status, `Voyager GET ${path} failed [${response.status}]: ${body}`)
   }
 
   return response.json()
@@ -40,7 +41,8 @@ export async function voyagerPost(path: string, body: unknown): Promise<unknown>
   })
 
   if (!response.ok) {
-    throw new VoyagerError(response.status, `Voyager POST ${path} failed: ${response.status}`)
+    const body = await response.text().catch(() => '(unreadable)')
+    throw new VoyagerError(response.status, `Voyager POST ${path} failed [${response.status}]: ${body}`)
   }
 
   return response.json()

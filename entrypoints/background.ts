@@ -160,6 +160,11 @@ export default defineBackground(() => {
       browser.runtime.sendMessage({ type: 'LINKEDIN_CONNECTED' }).catch(() => {})
     }
 
+    if (message.type === 'UPDATE_BADGE') {
+      updateBadge().then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }))
+      return true
+    }
+
     if (message.type === 'CHECK_LINKEDIN_AUTH') {
       getSession().then((session) => {
         sendResponse({ connected: !!session.liAt })

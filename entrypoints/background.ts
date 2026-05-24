@@ -2,6 +2,7 @@ import { getSession, setSession } from '../src/storage/session'
 import { getLocal, setLocal, addInvites, removeInvites, getBadgeCount } from '../src/storage/local'
 import { fetchAllInvitations } from '../src/voyager/endpoints/invitations'
 import { scoreInvites } from '../src/ranking/phase1/scorer'
+import { runPhase2 } from '../src/ranking/phase2/reranker'
 import type { Invite } from '../src/storage/schema'
 
 async function captureTokens(): Promise<boolean> {
@@ -23,11 +24,6 @@ async function updateBadge(): Promise<void> {
   const count = await getBadgeCount()
   await browser.action.setBadgeText({ text: count > 0 ? String(count) : '' })
   await browser.action.setBadgeBackgroundColor({ color: '#0a66c2' })
-}
-
-async function runPhase2(newInvites: Invite[]): Promise<void> {
-  // Phase 8 will implement this
-  console.log(`[background] Phase 2 queued for ${newInvites.length} invites`)
 }
 
 async function runSync(): Promise<void> {
@@ -97,7 +93,15 @@ async function runSync(): Promise<void> {
     )
 
     // 15. Queue Phase 2
-    await runPhase2(markedNewInvites)
+    if (markedNewInvites.length > 0) {
+      const { userProfile: up, userIntent: ui, installId: iid } = await getLocal()
+      if (up && ui && iid) {
+        runPhase2(markedNewInvites, up, ui, iid).catch((err) => {
+          console.error('[background] Phase 2 failed:', err)
+        })
+        // Fire and forget — don't await
+      }
+    }
   } catch (err) {
     console.error('[background] runSync error:', err)
   } finally {

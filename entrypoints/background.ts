@@ -1,4 +1,8 @@
-import { setSession } from '../src/storage/session'
+import { getSession, setSession } from '../src/storage/session'
+import { getLocal, setLocal, addInvites, removeInvites, getBadgeCount } from '../src/storage/local'
+import { fetchAllInvitations } from '../src/voyager/endpoints/invitations'
+import { scoreInvites } from '../src/ranking/phase1/scorer'
+import type { Invite } from '../src/storage/schema'
 
 async function captureTokens(): Promise<boolean> {
   const liAt = await browser.cookies.get({ url: 'https://www.linkedin.com', name: 'li_at' })
@@ -15,9 +19,91 @@ async function captureTokens(): Promise<boolean> {
   return false
 }
 
+async function updateBadge(): Promise<void> {
+  const count = await getBadgeCount()
+  await browser.action.setBadgeText({ text: count > 0 ? String(count) : '' })
+  await browser.action.setBadgeBackgroundColor({ color: '#0a66c2' })
+}
+
+async function runPhase2(newInvites: Invite[]): Promise<void> {
+  // Phase 8 will implement this
+  console.log(`[background] Phase 2 queued for ${newInvites.length} invites`)
+}
+
 async function runSync(): Promise<void> {
-  // Phase 6 will implement this
-  console.log('[background] runSync called — Phase 6 will implement')
+  // 1. Check isSyncing flag — abort if already running
+  const session = await getSession()
+  if (session.isSyncing) {
+    console.log('[background] runSync aborted — already syncing')
+    return
+  }
+
+  // 2. Set isSyncing: true
+  await setSession({ isSyncing: true })
+
+  try {
+    // Check prerequisites
+    const stored = await getLocal()
+
+    if (!stored.userProfile) {
+      console.log('[background] runSync skipped — onboarding not complete (no userProfile)')
+      return
+    }
+
+    if (!stored.userIntent) {
+      console.log('[background] runSync skipped — onboarding not complete (no userIntent)')
+      return
+    }
+
+    const { userProfile, userIntent } = stored
+    const knownInviteUrns: string[] = stored.knownInviteUrns ?? []
+
+    // 4. Fetch all invitations from Voyager
+    const freshInvites = await fetchAllInvitations()
+    const freshUrnSet = new Set(freshInvites.map((inv) => inv.inviteUrn))
+
+    // 5. Compute delta
+    // 6. Removed: in knownInviteUrns but NOT in fresh fetch
+    const removedUrns = knownInviteUrns.filter((urn) => !freshUrnSet.has(urn))
+
+    // 7. New: in fresh fetch but NOT in knownInviteUrns
+    const knownUrnSet = new Set(knownInviteUrns)
+    const newInvites = freshInvites.filter((inv) => !knownUrnSet.has(inv.inviteUrn))
+
+    // 8. Phase 1 score new invites
+    const scoredNewInvites = scoreInvites(newInvites, userProfile.inferredPersona, userIntent)
+
+    // 9. Mark new invites
+    const markedNewInvites = scoredNewInvites.map((inv) => ({
+      ...inv,
+      isNew: true,
+      seenByUser: false,
+    }))
+
+    // 10. Add new invites to storage (merges and updates knownInviteUrns)
+    await addInvites(markedNewInvites)
+
+    // 11. Remove withdrawn invitations
+    await removeInvites(removedUrns)
+
+    // 12. Update lastSyncedAt
+    await setLocal({ lastSyncedAt: new Date().toISOString() })
+
+    // 13. Update badge
+    await updateBadge()
+
+    console.log(
+      `[background] runSync complete — ${newInvites.length} new, ${removedUrns.length} removed`,
+    )
+
+    // 15. Queue Phase 2
+    await runPhase2(markedNewInvites)
+  } catch (err) {
+    console.error('[background] runSync error:', err)
+  } finally {
+    // 14. Reset isSyncing
+    await setSession({ isSyncing: false })
+  }
 }
 
 export default defineBackground(() => {

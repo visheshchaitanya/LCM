@@ -7,7 +7,7 @@ const MAX_PARALLEL = 5
 
 export async function fetchAllInvitations(): Promise<Invite[]> {
   const firstPage = await voyagerGet(
-    `/voyager/api/relationships/invitationViews?start=0&count=${PAGE_SIZE}`,
+    `/voyager/api/relationships/invitationViews?invitationType=RECEIVED&start=0&count=${PAGE_SIZE}`,
   )
   const first = firstPage as {
     paging: { count: number; start: number; total: number }

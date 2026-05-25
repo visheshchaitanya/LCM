@@ -16,6 +16,7 @@ export async function buildVoyagerHeaders(): Promise<Record<string, string>> {
   return {
     Cookie: `li_at=${liAt}; JSESSIONID="${jsessionId}"`,
     'csrf-token': csrfToken,
+    'accept': 'application/vnd.linkedin.normalized+json+2.1',
     'x-restli-protocol-version': '2.0.0',
     'x-li-lang': 'en_US',
     'x-li-page-instance': 'urn:li:page:d_flagship3_invitations',

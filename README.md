@@ -114,7 +114,7 @@ Load the extension in Chrome: `chrome://extensions` → Developer Mode → Load 
 ```bash
 cd worker
 npm install
-wrangler secret put ANTHROPIC_API_KEY   # paste your key
+wrangler secret put GROQ_API_KEY   # paste your key from console.groq.com
 wrangler deploy
 ```
 

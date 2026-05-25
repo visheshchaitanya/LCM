@@ -1,5 +1,5 @@
 interface Env {
-  ANTHROPIC_API_KEY: string
+  GROQ_API_KEY: string
   RATE_LIMIT_KV: KVNamespace
 }
 
@@ -20,14 +20,16 @@ interface RankRequest {
   userIntent: string
 }
 
-interface RankResponse {
-  ranked: Array<{
-    inviteUrn: string
-    phase2Score: number
-    intentTag: string
-    reasoning: string
-  }>
+interface RankedItem {
+  inviteUrn: string
+  phase2Score: number
+  intentTag: string
+  reasoning: string
 }
+
+const VALID_INTENT_TAGS = new Set([
+  'Investor', 'Potential Customer', 'Recruiter', 'Peer', 'Collaborator', 'Unknown',
+])
 
 function corsHeaders() {
   return {
@@ -55,8 +57,30 @@ async function checkRateLimit(kv: KVNamespace, installId: string): Promise<{ all
   return { allowed: true }
 }
 
-async function rankWithClaude(body: RankRequest, apiKey: string): Promise<RankResponse['ranked']> {
-  const systemPrompt = `You are a professional network triage assistant. Score each LinkedIn connection request from 0-100 and classify intent.
+function validateItem(item: unknown, validUrns: Set<string>): RankedItem | null {
+  if (!item || typeof item !== 'object') return null
+  const obj = item as Record<string, unknown>
+
+  const inviteUrn = typeof obj.inviteUrn === 'string' ? obj.inviteUrn : null
+  if (!inviteUrn || !validUrns.has(inviteUrn)) return null
+
+  const rawScore = typeof obj.phase2Score === 'number'
+    ? obj.phase2Score
+    : Number(obj.phase2Score)
+  const phase2Score = isNaN(rawScore) ? 50 : Math.min(100, Math.max(0, Math.round(rawScore)))
+
+  const rawTag = String(obj.intentTag ?? '')
+  const intentTag = VALID_INTENT_TAGS.has(rawTag) ? rawTag : 'Unknown'
+
+  const reasoning = typeof obj.reasoning === 'string'
+    ? obj.reasoning.slice(0, 300)
+    : ''
+
+  return { inviteUrn, phase2Score, intentTag, reasoning }
+}
+
+async function rankWithGroq(body: RankRequest, apiKey: string): Promise<RankedItem[]> {
+  const systemPrompt = `You are a professional network triage assistant. Score each LinkedIn connection request 0-100 and classify intent.
 
 User context:
 - Role: ${body.userProfile.headline}
@@ -70,56 +94,77 @@ Score rubric:
 40-59: Neutral / generic peer
 0-39: Low relevance or likely noise
 
-Return a JSON array ONLY. No prose, no markdown, no code blocks. Just the raw JSON array.
-Each item: { "inviteUrn": "...", "phase2Score": <number 0-100>, "intentTag": "<Investor|Potential Customer|Recruiter|Peer|Collaborator|Unknown>", "reasoning": "<one sentence max>" }`
+Respond with a JSON object containing a "ranked" array. Each element must have exactly these fields:
+{ "inviteUrn": "<string>", "phase2Score": <integer 0-100>, "intentTag": "<Investor|Potential Customer|Recruiter|Peer|Collaborator|Unknown>", "reasoning": "<one sentence max>" }`
 
   const userPrompt = JSON.stringify(body.invitations)
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
+      'Authorization': `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'llama-3.1-8b-instant',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      response_format: { type: 'json_object' },
       max_tokens: 4096,
-      messages: [{ role: 'user', content: userPrompt }],
-      system: systemPrompt,
+      temperature: 0.1,
     }),
   })
 
   if (!response.ok) {
     const errorBody = await response.text()
-    throw new Error(`Claude API error ${response.status}: ${errorBody}`)
+    throw new Error(`Groq API error ${response.status}: ${errorBody}`)
   }
 
-  const claude = await response.json() as { content: Array<{ text: string }> }
-  const text = claude.content[0]?.text ?? '[]'
+  const groq = await response.json() as { choices: Array<{ message: { content: string } }> }
+  const text = groq.choices[0]?.message?.content ?? '{}'
 
-  const parsed = JSON.parse(text) as Array<{
-    inviteUrn: string
-    phase2Score: number
-    intentTag: string
-    reasoning: string
-  }>
+  // response_format: json_object guarantees valid JSON — but structure may still vary
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('Groq returned non-JSON despite json_object mode')
+  }
 
-  return parsed
+  // Extract array — model may return { ranked: [...] } or { results: [...] } or even [...]
+  let items: unknown[]
+  if (Array.isArray(parsed)) {
+    items = parsed
+  } else if (parsed && typeof parsed === 'object') {
+    const obj = parsed as Record<string, unknown>
+    const firstArray = Object.values(obj).find(v => Array.isArray(v))
+    items = Array.isArray(firstArray) ? firstArray : []
+  } else {
+    items = []
+  }
+
+  // Validate each item individually — drop malformed ones, never fail the whole batch
+  const validUrns = new Set(body.invitations.map(i => i.inviteUrn))
+  const ranked: RankedItem[] = []
+  for (const item of items) {
+    const valid = validateItem(item, validUrns)
+    if (valid) ranked.push(valid)
+  }
+
+  return ranked
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    // 1. CORS preflight
     if (request.method === 'OPTIONS') return corsResponse()
 
-    // 2. Only POST /rank
     const url = new URL(request.url)
     if (request.method !== 'POST' || url.pathname !== '/rank') {
       return new Response('Not found', { status: 404 })
     }
 
-    // 3. Auth: require Authorization: Bearer <installId>
     const auth = request.headers.get('Authorization')
     if (!auth || !auth.startsWith('Bearer ')) {
       return new Response('Unauthorized', { status: 401 })
@@ -129,7 +174,6 @@ export default {
       return new Response('Unauthorized', { status: 401 })
     }
 
-    // 4. Rate limit: 10 requests per hour per installId
     const rateLimitResult = await checkRateLimit(env.RATE_LIMIT_KV, installId)
     if (!rateLimitResult.allowed) {
       return new Response(
@@ -138,7 +182,6 @@ export default {
       )
     }
 
-    // 5. Parse body
     let body: RankRequest
     try {
       body = await request.json() as RankRequest
@@ -150,15 +193,14 @@ export default {
       return new Response('Missing invitations array', { status: 400 })
     }
 
-    // 6. Call Claude API
     try {
-      const ranked = await rankWithClaude(body, env.ANTHROPIC_API_KEY)
+      const ranked = await rankWithGroq(body, env.GROQ_API_KEY)
       return new Response(
         JSON.stringify({ ranked }),
         { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders() } }
       )
     } catch (err) {
-      console.error('Claude API error:', err)
+      console.error('Groq API error:', err)
       return new Response('Upstream error', { status: 502 })
     }
   },

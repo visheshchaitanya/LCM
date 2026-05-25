@@ -11,10 +11,13 @@ async function captureTokens(): Promise<boolean> {
   const jsessionId = await browser.cookies.get({ url: 'https://www.linkedin.com', name: 'JSESSIONID' })
 
   if (liAt && jsessionId) {
+    // LinkedIn JSESSIONID cookie is quote-wrapped (e.g. "ajax:123") but
+    // the csrf-token header must be unquoted
+    const csrfToken = jsessionId.value.replace(/^"|"$/g, '')
     await setSession({
       liAt: liAt.value,
       jsessionId: jsessionId.value,
-      csrfToken: jsessionId.value,
+      csrfToken,
     })
     return true
   }

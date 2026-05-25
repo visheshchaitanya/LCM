@@ -1,7 +1,7 @@
 // Cloudflare Worker proxy client
 
 // URL to configure after worker deployment
-const PROXY_URL = 'https://placeholder.workers.dev'
+const PROXY_URL = 'https://linkedin-triage-proxy.lcm-triage.workers.dev'
 
 export interface Phase2Result {
   inviteUrn: string
